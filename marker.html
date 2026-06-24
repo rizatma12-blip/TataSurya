@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Download Marker AR Tata Surya</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --space: #020818; --accent: #3d8ef8; --gold: #f0a832;
+      --card: rgba(6,18,52,0.92); --text: #e8f0ff; --sub: #8ba3cc;
+    }
+    body { background: var(--space); color: var(--text); font-family: 'Inter', sans-serif; padding: 24px 16px; }
+    h1 { font-family: 'Orbitron', sans-serif; font-size: 18px; letter-spacing: 2px; text-align: center; color: var(--gold); margin-bottom: 6px; }
+    .subtitle { font-size: 12px; color: var(--sub); text-align: center; margin-bottom: 24px; }
+    .marker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; max-width: 900px; margin: 0 auto; }
+    .marker-card {
+      background: var(--card); border: 1px solid rgba(61,142,248,0.2);
+      border-radius: 12px; padding: 16px; text-align: center; display: flex; flex-direction: column; gap: 10px;
+    }
+    .planet-icon { font-size: 36px; }
+    .planet-label { font-family: 'Orbitron', sans-serif; font-size: 12px; letter-spacing: 2px; color: var(--accent); }
+    /* Actual printable marker using canvas */
+    .marker-canvas-wrap {
+      background: white; border-radius: 8px; padding: 8px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    canvas { display: block; }
+    .dl-btn {
+      padding: 8px 16px; background: linear-gradient(135deg, #1d5fdb, #3d8ef8);
+      border: none; border-radius: 8px; color: white;
+      font-size: 12px; cursor: pointer; letter-spacing: 1px;
+    }
+    .back-link { display: block; text-align: center; margin-bottom: 20px; color: var(--accent); font-size: 13px; text-decoration: none; }
+    @media print {
+      body { background: white; color: black; padding: 0; }
+      .no-print { display: none; }
+      .marker-grid { grid-template-columns: repeat(4, 1fr); }
+      .marker-card { border: 1px solid #ccc; page-break-inside: avoid; }
+      h1, .subtitle, .back-link { color: black; }
+      .planet-label { color: #1d5fdb; }
+    }
+  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700&family=Inter:wght@400&display=swap" rel="stylesheet">
+</head>
+<body>
+  <a href="index.html" class="back-link no-print">← Kembali ke Aplikasi</a>
+  <h1>MARKER AR TATA SURYA</h1>
+  <p class="subtitle">Cetak marker berikut lalu arahkan kamera aplikasi ke marker yang dipilih</p>
+  <p style="font-size:11px;color:#ff9;text-align:center;margin-bottom:16px" class="no-print">💡 Gunakan Ctrl+P (atau Cmd+P) untuk mencetak semua marker sekaligus</p>
+
+  <div class="marker-grid" id="marker-grid"></div>
+
+  <script>
+    const PLANETS = [
+      { id: 'merkurius', name: 'MERKURIUS', emoji: '🌑', color: '#808080', code: 0 },
+      { id: 'venus',     name: 'VENUS',     emoji: '🟡', color: '#e8c060', code: 1 },
+      { id: 'bumi',      name: 'BUMI',      emoji: '🌍', color: '#2288ff', code: 2 },
+      { id: 'mars',      name: 'MARS',      emoji: '🔴', color: '#cc4422', code: 3 },
+      { id: 'jupiter',   name: 'JUPITER',   emoji: '🟠', color: '#c87840', code: 4 },
+      { id: 'saturnus',  name: 'SATURNUS',  emoji: '🪐', color: '#d4b060', code: 5 },
+      { id: 'uranus',    name: 'URANUS',    emoji: '🔵', color: '#60b0d0', code: 6 },
+      { id: 'neptunus',  name: 'NEPTUNUS',  emoji: '💙', color: '#2040c0', code: 7 },
+    ];
+
+    // Draw a simple QR-like marker pattern unique per planet
+    function drawMarker(canvas, planet) {
+      const size = 160;
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const cell = size / 8;
+
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = 'black';
+
+      // Outer border
+      ctx.fillRect(0, 0, size, cell);
+      ctx.fillRect(0, size - cell, size, cell);
+      ctx.fillRect(0, 0, cell, size);
+      ctx.fillRect(size - cell, 0, cell, size);
+
+      // Inner white border
+      ctx.fillStyle = 'white';
+      ctx.fillRect(cell, cell, size - 2*cell, size - 2*cell);
+
+      // Corner finders (QR-like)
+      ctx.fillStyle = 'black';
+      // TL
+      ctx.fillRect(cell*1.5, cell*1.5, cell*2, cell*2);
+      // TR
+      ctx.fillRect(size-cell*3.5, cell*1.5, cell*2, cell*2);
+      // BL
+      ctx.fillRect(cell*1.5, size-cell*3.5, cell*2, cell*2);
+
+      // Data cells based on planet code
+      const code = planet.code;
+      const bits = [
+        (code & 1), (code >> 1 & 1), (code >> 2 & 1),
+        1, 0, 1, 0, 1, // timing
+      ];
+      // Center pattern
+      const patterns = [
+        [0,0,1,1,0], [1,0,1,0,1], [0,1,0,1,0],
+        [1,1,0,0,1], [0,1,1,0,1], [1,0,0,1,1],
+        [0,0,1,1,1], [1,1,1,0,0],
+      ];
+      const pat = patterns[planet.code % patterns.length];
+      for (let i = 0; i < 5; i++) {
+        for (let j = 0; j < 5; j++) {
+          const val = (pat[(i + j) % pat.length] ^ (bits[(i*j) % bits.length]));
+          if (val) {
+            ctx.fillRect((1.5 + i) * cell, (1.5 + j) * cell, cell * 0.9, cell * 0.9);
+          }
+        }
+      }
+
+      // Planet color dot in center
+      ctx.fillStyle = planet.color;
+      ctx.beginPath();
+      ctx.arc(size/2, size/2, cell*0.8, 0, Math.PI*2);
+      ctx.fill();
+
+      // Planet code number (for AR.js matrix)
+      ctx.fillStyle = 'black';
+      ctx.font = `bold ${cell*0.8}px monospace`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'white';
+      ctx.fillText(planet.code.toString(), size/2, size/2);
+    }
+
+    const grid = document.getElementById('marker-grid');
+    PLANETS.forEach(p => {
+      const card = document.createElement('div');
+      card.className = 'marker-card';
+
+      const canvasWrap = document.createElement('div');
+      canvasWrap.className = 'marker-canvas-wrap';
+      const canvas = document.createElement('canvas');
+      canvasWrap.appendChild(canvas);
+      drawMarker(canvas, p);
+
+      const dlBtn = document.createElement('button');
+      dlBtn.className = 'dl-btn no-print';
+      dlBtn.textContent = '⬇ Unduh Marker';
+      dlBtn.onclick = () => {
+        const link = document.createElement('a');
+        link.download = `marker-${p.id}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      };
+
+      card.innerHTML = `<div class="planet-icon">${p.emoji}</div><div class="planet-label">${p.name}</div>`;
+      card.appendChild(canvasWrap);
+      card.appendChild(dlBtn);
+      grid.appendChild(card);
+    });
+  </script>
+</body>
+</html>
